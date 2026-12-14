@@ -314,7 +314,7 @@ let centralReportMode=false;
  });
 }
 main.insertBefore(banner,main.firstChild);accepted=true;main.hidden=false;notice.remove();
- window.parent.postMessage({type:'faber-form-pilot-ready-v1',module:ctx.module},'https://drafaberec.github.io');
+ window.parent.postMessage({type:'faber-form-pilot-ready-v1',module:ctx.module,reportMode:centralReportMode?'central-account-v1':null},'https://drafaberec.github.io');
  }catch{notice.textContent='No se pudo preparar la herramienta. Regresa a Clinical.'}
  });
 })();
