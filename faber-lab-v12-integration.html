@@ -143,7 +143,7 @@ function demo(j){resetAll();isDemo=true;start('single');$('names').value=j?'CARL
 // Inputs change invalidates prior report (except local report editor).
 $('form').addEventListener('change',e=>{if(!['cloudConsent','docKind','docCountry'].includes(e.target.id)&&e.target.id!=='verified'&&e.target.id!=='only'&&e.target.id!=='search'&&!e.target.id.startsWith('file'))invalidate()});
 // v0.7: clinical estimate + specialized panels + opt-in remote storage.
-function bioAge(s){const keys=['albumin','creat','glucose','crp','lymph','mcv','rdw','alp','wbc'];const age=s==='a'&&!$('birth').value?savedAgeA:ageAt(dates[s]);const v=Object.fromEntries(keys.map(k=>[k,val(s,k)]));const missing=keys.filter(k=>v[k]===null||v[k]<=0||issues[s][k]);const acute=$('acute').checked||v.crp>10||/giardia|entamoeba histolytica/.test(norm(data[s].copro?.v||''));if(age===null||age<20||age>84||missing.length||acute|| (s==='b'?$('fast').value!=='yes':$('fastA').value!=='yes'))return {age,missing,reason:acute?'Posible enfermedad aguda o PCR elevada: posponer estimación.':missing.length?'Faltan '+missing.length+' biomarcadores válidos.':'Requiere edad 20–84 y ayuno confirmado.'};if(v.lymph>100||v.rdw>50||v.mcv>150||v.albumin>8||v.wbc>100)return {age,missing,reason:'Revisar valores y unidades.'};const xb=-19.90667-.03359355*v.albumin*10+.009506491*v.creat*88.4+.1953192*v.glucose/18.0182+.09536762*Math.log(v.crp/10)-.01199984*v.lymph+.02676401*v.mcv+.3306156*v.rdw+.001868778*v.alp+.05542406*v.wbc+.08035356*age;const result=141.50225+(Math.log(.0055305*1.51714/.007692696)+xb)/.090165;return Number.isFinite(result)?{age,result,delta:result-age}: {age,reason:'No calculable'};}
+function bioAge(s){const keys=['albumin','creat','glucose','crp','lymph','mcv','rdw','alp','wbc'];const age=s==='a'&&!$('birth').value&&!centralReportMode?savedAgeA:ageAt(dates[s]);const v=Object.fromEntries(keys.map(k=>[k,val(s,k)]));const missing=keys.filter(k=>v[k]===null||v[k]<=0||issues[s][k]);const acute=$('acute').checked||v.crp>10||/giardia|entamoeba histolytica/.test(norm(data[s].copro?.v||''));if(age===null||age<20||age>84||missing.length||acute|| (s==='b'?$('fast').value!=='yes':$('fastA').value!=='yes'))return {age,missing,reason:acute?'Posible enfermedad aguda o PCR elevada: posponer estimación.':missing.length?'Faltan '+missing.length+' biomarcadores válidos.':'Requiere edad 20–84 y ayuno confirmado.'};if(v.lymph>100||v.rdw>50||v.mcv>150||v.albumin>8||v.wbc>100)return {age,missing,reason:'Revisar valores y unidades.'};const xb=-19.90667-.03359355*v.albumin*10+.009506491*v.creat*88.4+.1953192*v.glucose/18.0182+.09536762*Math.log(v.crp/10)-.01199984*v.lymph+.02676401*v.mcv+.3306156*v.rdw+.001868778*v.alp+.05542406*v.wbc+.08035356*age;const result=141.50225+(Math.log(.0055305*1.51714/.007692696)+xb)/.090165;return Number.isFinite(result)?{age,result,delta:result-age}: {age,reason:'No calculable'};}
 function bioCard(){const b=bioAge('b'),a=mode==='compare'?bioAge('a'):null;return `<div class="notice" style="margin:10px 0;break-inside:avoid"><b>FABER BIOAGE · Edad fenotípica estimada</b>${b.result!==undefined?`<div class="stats" style="grid-template-columns:repeat(3,1fr)"><div><div class="stat">${fmt(b.age)}</div><small>Edad cronológica</small></div><div><div class="stat">${fmt(Math.round(b.result*10)/10)}</div><small>PhenoAge (años)</small></div><div><div class="stat">${b.delta>0?'+':''}${fmt(Math.round(b.delta*10)/10)}</div><small>Diferencia (años)</small></div></div>`:`<p>${esc(b.reason)}</p>`}${a?`<p>Control anterior: ${a.result===undefined?esc(a.reason):fmt(Math.round(a.result*10)/10)+' años'}</p>`:''}<small>Modelo clínico Levine / BioAge (9 biomarcadores, no reloj epigenético). No mide edad celular ni demuestra rejuvenecimiento. No interpretar durante enfermedad aguda.</small></div>`;}
 let client=null, role='', loadedReport=null, submission=null, busyCloud=false, savedAgeA=null;
 const cfg=window.FABER_CONFIG||{};const msg=(s)=>{ $('cloudStatus').textContent=s; if($('sendStatus'))$('sendStatus').textContent=s; };
@@ -264,6 +264,7 @@ $('careToken').addEventListener('input',()=>{reviewedCare='';$('careConfirmBox')
 
 
 let faberPilotIdentity=false;
+let centralReportMode=false;
 /* Central form pilot — synthetic only. Standalone unchanged. */
 (function(){
  if(new URLSearchParams(location.search).get('clinical')!=='pilot1')return;
@@ -277,9 +278,42 @@ let faberPilotIdentity=false;
  if(!ctx||ctx.version!==1||ctx.module!=='Lab'||ctx.synthetic!==true||!/^FAB-[A-Z0-9-]+$/.test(ctx.code||'')||!/\bDEMO\b/i.test(ctx.name||'')||ctx.documentKind!=='PASAPORTE'||!/^DEMO[A-Z0-9]{1,16}$/.test(ctx.document||'')||!['patient','doctor'].includes(ctx.role)||!/^\d{4}-\d{2}-\d{2}$/.test(ctx.birthDate||'')){notice.textContent='Contexto no válido para el piloto.';return}
  const currentDate=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
  const ageOn=date=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||date<ctx.birthDate||date>currentDate())return null;for(const x of [date,ctx.birthDate]){const d=new Date(x+'T00:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==x)return null}const a=Number(date.slice(0,4))-Number(ctx.birthDate.slice(0,4))-(date.slice(5)<ctx.birthDate.slice(5)?1:0);return a>=0&&a<=120?a:null};
- const banner=document.createElement('p');banner.className='muted';banner.textContent='Perfil de prueba de Clinical · '+ctx.code;
+ centralReportMode=e.data.reportMode==='central-account-v1'&&ctx.role==='patient';
+ const banner=document.createElement('p');banner.className='muted';banner.textContent=centralReportMode?'Perfil recuperado de Clinical · Evaluación de prueba':'Perfil de prueba de Clinical · '+ctx.code;
  try{const apply=()=>{for(const [id,v] of Object.entries({names:ctx.name,last:'',idnum:ctx.document,birth:ctx.birthDate,age:'',code:ctx.code,docKind:ctx.documentKind,docCountry:ctx.documentCountry,email:''})){const n=$(id);n.value=v;n.readOnly=true;if(n.tagName==='SELECT')n.disabled=true;n.closest('label')?.setAttribute('hidden','')}$('sex').value=['f','m'].includes(ctx.profile)?ctx.profile:'';$('gender').value=['FEMENINO','MASCULINO','OTRO'].includes(ctx.gender)?ctx.gender:'NO INDICADO';for(const id of ['sex','gender']){$(id).disabled=true;$(id).closest('label')?.setAttribute('hidden','')}};faberPilotIdentity=true;apply();const identityTitle=[...$('form').querySelectorAll('h2')].find(n=>n.textContent==='Datos para tu informe');if(identityTitle)identityTitle.textContent='Contexto del examen';$('cloudConsent').closest('label')?.setAttribute('hidden','');const claimButton=$('form').querySelector('button[onclick="claimCode()"]');if(claimButton)claimButton.hidden=true;const identityNote=[...$('form').querySelectorAll('p.muted')].find(n=>n.textContent.startsWith('Nombre, cédula y correo'));if(identityNote)identityNote.hidden=true;const originalReset=resetAll;resetAll=function(){originalReset();apply()};$('cloudPanel').hidden=true;$('aiPanel').hidden=true;for(const b of document.querySelectorAll('button[onclick]')){const a=b.getAttribute('onclick')||'';if(['demo(','savePatient(','saveRevision(','if(role==='].some(x=>a.startsWith(x)))b.hidden=true}const style=document.createElement('style');style.textContent='@media screen{#cloudPanel,#aiPanel{display:none!important}}';document.head.append(style);
- main.insertBefore(banner,main.firstChild);accepted=true;main.hidden=false;notice.remove();
+ if(centralReportMode){
+ const origin='https://drafaberec.github.io',ages=Object.create(null);
+ let request=0,pending=null,ready=false;
+ const originalAnalyze=analyze,originalRender=renderReport,originalInvalidate=invalidate;
+ ageAt=function(date){return Object.hasOwn(ages,date)?ages[date]:null};
+ const send=message=>window.parent.postMessage(message,origin);
+ const reportButton=$('actions').querySelector('button[onclick="window.print()"]');
+ if(reportButton){reportButton.removeAttribute('onclick');reportButton.textContent='Ver informe / guardar PDF';reportButton.addEventListener('click',()=>{if(ready&&reportState&&$('verified').checked)publishReport();else $('error').textContent='Genera nuevamente el análisis.'})}
+ function publishReport(){
+  if(!ready||!reportState||!$('verified').checked)return;
+  const report=$('report'),copy=report.cloneNode(true),hero=copy.querySelector('.hero'),identity=hero?.querySelector('p'),codeLine=hero?.querySelector('small:last-child'),details=hero?.nextElementSibling;
+  if(!identity||!codeLine||!details){$('error').textContent='No se pudo preparar el informe central.';return}
+  identity.textContent='Identidad desde Clinical';identity.dataset.clinicalIdentity='name';codeLine.textContent='Código desde Clinical';codeLine.dataset.clinicalIdentity='code';details.textContent='Fechas del examen';details.dataset.clinicalIdentity='details';
+  const css=[...document.querySelectorAll('head style')].map(n=>n.textContent).join('\n');
+  send({type:'faber-lab-report-v1',request,dates:{a:mode==='compare'?dates.a:null,b:dates.b},age:reportState.age,html:copy.innerHTML,css});
+  report.hidden=true;
+ }
+ renderReport=function(){originalRender();if(ready)publishReport()};
+ invalidate=function(){ready=false;pending=null;request++;originalInvalidate();send({type:'faber-lab-report-invalidated-v1'})};
+ analyze=function(){
+  if(busy||!$('verified').checked||!dates.b||mode==='compare'&&(!dates.a||dates.a>dates.b)){if(busy)$('error').textContent='Espera a que termine la lectura.';else if(!$('verified').checked)$('error').textContent='Confirma la revisión de los valores.';else $('error').textContent='Confirma las fechas del examen.';return}
+  ready=false;const current=++request;pending={request:current,a:mode==='compare'?dates.a:null,b:dates.b};$('error').textContent='Recuperando datos del perfil central…';
+  send({type:'faber-lab-age-request-v1',...pending});
+  setTimeout(()=>{if(pending?.request===current){pending=null;$('error').textContent='No se pudo recuperar el perfil central. Vuelve a generar el análisis.'}},12000)
+ };
+ window.addEventListener('message',ev=>{
+  if(ev.source!==window.parent||ev.origin!==origin||ev.data?.type!=='faber-lab-age-response-v1'||!pending||ev.data.request!==pending.request)return;
+  const p=pending;pending=null;if(dates.b!==p.b||(mode==='compare'?dates.a:null)!==p.a||!$('verified').checked)return;
+  const d=ev.data;if(!Number.isInteger(d.ageB)||d.ageB<18||d.ageB>120||p.a&&(!Number.isInteger(d.ageA)||d.ageA<18||d.ageA>120)){$('error').textContent='No se pudo calcular una edad adulta válida a la fecha del examen. Revisa tu fecha de nacimiento en Clinical.';return}
+  ages[p.b]=d.ageB;if(p.a)ages[p.a]=d.ageA;$('sex').value=['f','m'].includes(d.sex)?d.sex:'';ready=true;originalAnalyze();
+ });
+}
+main.insertBefore(banner,main.firstChild);accepted=true;main.hidden=false;notice.remove();
  window.parent.postMessage({type:'faber-form-pilot-ready-v1',module:ctx.module},'https://drafaberec.github.io');
  }catch{notice.textContent='No se pudo preparar la herramienta. Regresa a Clinical.'}
  });
