@@ -307,7 +307,9 @@ let centralReportMode=false;
   setTimeout(()=>{if(pending?.request===current){pending=null;$('error').textContent='No se pudo recuperar el perfil central. Vuelve a generar el análisis.'}},12000)
  };
  window.addEventListener('message',ev=>{
-  if(ev.source!==window.parent||ev.origin!==origin||ev.data?.type!=='faber-lab-age-response-v1'||!pending||ev.data.request!==pending.request)return;
+  if(ev.source!==window.parent||ev.origin!==origin)return;
+  if(ev.data?.type==='faber-lab-report-status-v1'&&ev.data.request===request){$('error').textContent=ev.data.ok?'':'No se pudo abrir el informe central. Pulsa Ver informe / guardar PDF para reintentar sin volver a cargar los exámenes.';return}
+  if(ev.data?.type!=='faber-lab-age-response-v1'||!pending||ev.data.request!==pending.request)return;
   const p=pending;pending=null;if(dates.b!==p.b||(mode==='compare'?dates.a:null)!==p.a||!$('verified').checked)return;
   const d=ev.data;if(!Number.isInteger(d.ageB)||d.ageB<18||d.ageB>120||p.a&&(!Number.isInteger(d.ageA)||d.ageA<18||d.ageA>120)){$('error').textContent='No se pudo calcular una edad adulta válida a la fecha del examen. Revisa tu fecha de nacimiento en Clinical.';return}
   ages[p.b]=d.ageB;if(p.a)ages[p.a]=d.ageA;$('sex').value=['f','m'].includes(d.sex)?d.sex:'';ready=true;originalAnalyze();
